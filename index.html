@@ -1,0 +1,1075 @@
+<!DOCTYPE html>
+<html lang="ja">
+
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>福岡ニュース RSS ビューワー</title>
+  <meta name="description" content="福岡のテレビ局5局とYahoo!ニュースのRSSをリアルタイムで確認できる福岡ニュースダッシュボード">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link
+    href="https://fonts.googleapis.com/css2?family=Noto+Sans+JP:wght@300;400;500;700&family=Inter:wght@300;400;600;700&display=swap"
+    rel="stylesheet">
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script
+    src="https://cdn.jsdelivr.net/npm/chartjs-plugin-datalabels@2.2.0/dist/chartjs-plugin-datalabels.min.js"></script>
+  <style>
+    :root {
+      --bg-primary: #0a0e1a;
+      --bg-card: rgba(255, 255, 255, 0.04);
+      --bg-card-hover: rgba(255, 255, 255, 0.07);
+      --border: rgba(255, 255, 255, 0.08);
+      --border-active: rgba(99, 179, 237, 0.5);
+      --text-primary: #f0f4ff;
+      --text-secondary: #8899bb;
+      --text-muted: #556080;
+      --accent-blue: #63b3ed;
+      --accent-cyan: #4fd1c5;
+      --accent-purple: #b794f4;
+      --accent-pink: #fc8181;
+      --accent-orange: #f6ad55;
+      --accent-green: #68d391;
+      /* 日付色 */
+      --color-today: #6ee7b7;
+      /* 今日：緑 */
+      --color-yesterday: #fbbf24;
+      /* 昨日：黄金 */
+      --color-older: #64748b;
+      /* それ以前：グレー */
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 4px 24px rgba(0, 0, 0, 0.4);
+    }
+
+    * {
+      margin: 0;
+      padding: 0;
+      box-sizing: border-box;
+    }
+
+    body {
+      font-family: 'Noto Sans JP', 'Inter', sans-serif;
+      background: var(--bg-primary);
+      color: var(--text-primary);
+      min-height: 100vh;
+      background-image:
+        radial-gradient(ellipse at 20% 0%, rgba(99, 179, 237, 0.08) 0%, transparent 50%),
+        radial-gradient(ellipse at 80% 100%, rgba(167, 139, 250, 0.06) 0%, transparent 50%);
+    }
+
+    /* ===== HEADER ===== */
+    header {
+      background: rgba(10, 14, 26, 0.95);
+      backdrop-filter: blur(20px);
+      border-bottom: 1px solid var(--border);
+      position: sticky;
+      top: 0;
+      z-index: 100;
+      padding: 0 24px;
+    }
+
+    .header-inner {
+      max-width: 1400px;
+      margin: 0 auto;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      height: 60px;
+      gap: 16px;
+    }
+
+    .logo {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      flex-shrink: 0;
+    }
+
+    .logo-icon {
+      width: 34px;
+      height: 34px;
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 16px;
+    }
+
+    .logo-text {
+      font-size: 17px;
+      font-weight: 700;
+      background: linear-gradient(90deg, var(--accent-blue), var(--accent-cyan));
+      -webkit-background-clip: text;
+      -webkit-text-fill-color: transparent;
+    }
+
+    .header-actions {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+
+    .last-updated {
+      font-size: 12px;
+      color: var(--text-muted);
+    }
+
+    #last-time {
+      color: var(--accent-cyan);
+      font-weight: 500;
+    }
+
+    /* ===== 日付凡例 ===== */
+    .legend {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 4px;
+    }
+
+    .legend-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+    }
+
+    /* ===== BUTTON ===== */
+    .btn {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 8px 16px;
+      border-radius: var(--radius-sm);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      border: none;
+      font-family: inherit;
+    }
+
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent-blue), var(--accent-cyan));
+      color: #0a0e1a;
+    }
+
+    .btn-primary:hover {
+      opacity: 0.85;
+      transform: translateY(-1px);
+      box-shadow: 0 4px 16px rgba(99, 179, 237, 0.35);
+    }
+
+    .btn-primary:disabled {
+      opacity: 0.4;
+      cursor: not-allowed;
+      transform: none;
+    }
+
+    /* ===== MAIN ===== */
+    main {
+      max-width: 1400px;
+      margin: 0 auto;
+      padding: 24px;
+    }
+
+    /* ===== TABS ===== */
+    .tabs-wrapper {
+      display: flex;
+      gap: 4px;
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 4px;
+      margin-bottom: 24px;
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+
+    .tabs-wrapper::-webkit-scrollbar {
+      display: none;
+    }
+
+    .tab-btn {
+      flex: 1;
+      min-width: 80px;
+      padding: 9px 14px;
+      border-radius: var(--radius-sm);
+      border: none;
+      background: transparent;
+      color: var(--text-secondary);
+      font-size: 13px;
+      font-weight: 500;
+      cursor: pointer;
+      transition: all 0.2s ease;
+      white-space: nowrap;
+      font-family: inherit;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 6px;
+    }
+
+    .tab-btn:hover {
+      background: var(--bg-card-hover);
+      color: var(--text-primary);
+    }
+
+    .tab-btn.active {
+      background: rgba(99, 179, 237, 0.15);
+      color: var(--accent-blue);
+      border: 1px solid var(--border-active);
+    }
+
+    .tab-dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      flex-shrink: 0;
+    }
+
+    .tab-panel {
+      display: none;
+    }
+
+    .tab-panel.active {
+      display: block;
+    }
+
+    /* ===== YAHOO セクション（テレビ局タブ上部）===== */
+    .yahoo-section {
+      margin-bottom: 20px;
+      background: var(--bg-card);
+      border: 1px solid rgba(99, 179, 237, 0.18);
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+
+    .yahoo-section-header {
+      padding: 11px 16px;
+      background: rgba(99, 179, 237, 0.06);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .yahoo-section-title {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-blue);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .yahoo-count {
+      font-size: 11px;
+      color: var(--text-muted);
+    }
+
+    .yahoo-inner {
+      display: flex;
+      gap: 0;
+    }
+
+    .yahoo-col {
+      flex: 1;
+      border-right: 1px solid var(--border);
+      padding: 8px;
+    }
+
+    .yahoo-col:last-child {
+      border-right: none;
+    }
+
+    .yahoo-col-label {
+      font-size: 10px;
+      font-weight: 600;
+      letter-spacing: 0.05em;
+      padding: 2px 6px;
+      border-radius: 4px;
+      margin-bottom: 6px;
+      display: inline-block;
+    }
+
+    /* ===== STATIONS GRID ===== */
+    .stations-grid {
+      display: grid;
+      grid-template-columns: repeat(5, 1fr);
+      gap: 16px;
+    }
+
+    @media (max-width: 1100px) {
+      .stations-grid {
+        grid-template-columns: repeat(3, 1fr);
+      }
+    }
+
+    @media (max-width: 700px) {
+      .stations-grid {
+        grid-template-columns: repeat(2, 1fr);
+      }
+    }
+
+    @media (max-width: 480px) {
+      .stations-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    /* ===== STATION CARD ===== */
+    .station-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      overflow: hidden;
+      transition: border-color 0.2s, box-shadow 0.2s;
+    }
+
+    .station-card:hover {
+      border-color: rgba(255, 255, 255, 0.15);
+      box-shadow: var(--shadow);
+    }
+
+    .station-header {
+      padding: 12px 16px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+    }
+
+    .station-badge {
+      height: 26px;
+      padding: 0 10px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      letter-spacing: 0.05em;
+    }
+
+    .station-count {
+      font-size: 11px;
+      color: var(--text-muted);
+      background: rgba(255, 255, 255, 0.05);
+      padding: 2px 8px;
+      border-radius: 20px;
+    }
+
+    .news-list {
+      padding: 0 8px 8px;
+      display: flex;
+      flex-direction: column;
+      gap: 2px;
+    }
+
+    .news-item {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      padding: 7px 8px;
+      border-radius: var(--radius-sm);
+      text-decoration: none;
+      transition: background 0.15s;
+      cursor: pointer;
+    }
+
+    .news-item:hover {
+      background: var(--bg-card-hover);
+    }
+
+    .news-time-wrap {
+      flex-shrink: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 1px;
+      padding-top: 1px;
+      width: 32px;
+    }
+
+    .news-date {
+      font-size: 10px;
+      line-height: 1;
+    }
+
+    .news-time {
+      font-size: 12px;
+      font-weight: 600;
+      line-height: 1;
+      font-variant-numeric: tabular-nums;
+    }
+
+    .news-title {
+      font-size: 12.5px;
+      line-height: 1.5;
+      flex: 1;
+      word-break: break-all;
+    }
+
+    /* ===== 日付ごとの色クラス ===== */
+    .date-today .news-date,
+    .date-today .news-time {
+      color: var(--color-today);
+    }
+
+    .date-today .news-title {
+      color: var(--text-primary);
+    }
+
+    .date-yesterday .news-date,
+    .date-yesterday .news-time {
+      color: var(--color-yesterday);
+    }
+
+    .date-yesterday .news-title {
+      color: #d1c5a0;
+    }
+
+    .date-older .news-date,
+    .date-older .news-time {
+      color: var(--color-older);
+    }
+
+    .date-older .news-title {
+      color: #8899bb;
+    }
+
+    /* ===== GRAPH PANEL ===== */
+    .graph-section {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+
+    .graph-card {
+      background: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 20px;
+    }
+
+    .graph-card h2 {
+      font-size: 16px;
+      font-weight: 700;
+      margin-bottom: 6px;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+
+    .graph-card h2 span {
+      font-size: 12px;
+      color: var(--text-muted);
+      font-weight: 400;
+    }
+
+    .chart-wrap {
+      position: relative;
+      height: 340px;
+    }
+
+    /* ===== MISC ===== */
+    .loading-wrap {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      gap: 16px;
+      padding: 60px 20px;
+      color: var(--text-secondary);
+      font-size: 14px;
+    }
+
+    .spinner {
+      width: 38px;
+      height: 38px;
+      border: 3px solid rgba(99, 179, 237, 0.2);
+      border-top-color: var(--accent-blue);
+      border-radius: 50%;
+      animation: spin 0.8s linear infinite;
+    }
+
+    @keyframes spin {
+      to {
+        transform: rotate(360deg);
+      }
+    }
+
+    .empty-msg {
+      text-align: center;
+      padding: 16px;
+      color: var(--text-muted);
+      font-size: 12px;
+      line-height: 1.8;
+    }
+
+    .error-banner {
+      background: rgba(252, 129, 129, 0.1);
+      border: 1px solid rgba(252, 129, 129, 0.3);
+      border-radius: var(--radius-sm);
+      padding: 12px 16px;
+      font-size: 13px;
+      color: var(--accent-pink);
+      margin-bottom: 16px;
+    }
+
+    .city-tag {
+      font-size: 10px;
+      padding: 2px 6px;
+      border-radius: 4px;
+      background: rgba(79, 209, 197, 0.15);
+      color: var(--accent-cyan);
+      font-weight: 500;
+      flex-shrink: 0;
+      margin-top: 2px;
+      white-space: nowrap;
+    }
+
+    @keyframes fadeIn {
+      from {
+        opacity: 0;
+        transform: translateY(6px);
+      }
+
+      to {
+        opacity: 1;
+        transform: none;
+      }
+    }
+
+    .animate-in {
+      animation: fadeIn 0.3s ease forwards;
+    }
+
+    ::-webkit-scrollbar {
+      width: 4px;
+    }
+
+    ::-webkit-scrollbar-track {
+      background: transparent;
+    }
+
+    ::-webkit-scrollbar-thumb {
+      background: rgba(255, 255, 255, 0.1);
+      border-radius: 4px;
+    }
+  </style>
+</head>
+
+<body>
+
+  <header>
+    <div class="header-inner">
+      <div class="logo">
+        <div class="logo-icon">📡</div>
+        <div class="logo-text">福岡ニュース RSS</div>
+      </div>
+      <div class="header-actions">
+        <!-- 日付色凡例 -->
+        <div class="legend">
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--color-today)"></div>今日
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--color-yesterday)"></div>昨日
+          </div>
+          <div class="legend-item">
+            <div class="legend-dot" style="background:var(--color-older)"></div>それ以前
+          </div>
+        </div>
+        <div class="last-updated">最終更新: <span id="last-time">未取得</span></div>
+        <button class="btn btn-primary" id="refresh-btn" onclick="fetchAll()">
+          <span id="refresh-icon">↻</span> 更新
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main>
+    <!-- タブ -->
+    <div class="tabs-wrapper">
+      <button class="tab-btn active" id="tab-tv" onclick="switchTab('tv')">
+        <span class="tab-dot" style="background:#63b3ed;"></span> テレビ局
+      </button>
+      <button class="tab-btn" id="tab-graph" onclick="switchTab('graph')">
+        <span class="tab-dot" style="background:#b794f4;"></span> 時間帯グラフ
+      </button>
+    </div>
+
+    <!-- テレビ局パネル -->
+    <div class="tab-panel active" id="panel-tv">
+      <!-- Yahoo福岡ニュース（上部） -->
+      <div class="yahoo-section animate-in" id="yahoo-section">
+        <div class="yahoo-section-header">
+          <div class="yahoo-section-title">
+            🗞️ Yahoo! ニュース — 福岡関連
+            <span style="font-size:10px;color:var(--text-muted);font-weight:400;">（主要・地域から抽出）</span>
+          </div>
+          <div class="yahoo-count" id="yahoo-total-count">取得中…</div>
+        </div>
+        <div id="yahoo-inner-content">
+          <div class="loading-wrap" style="padding:30px 20px;">
+            <div class="spinner"></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- テレビ局グリッド -->
+      <div id="tv-content">
+        <div class="loading-wrap">
+          <div class="spinner"></div>RSS を取得中…
+        </div>
+      </div>
+    </div>
+
+    <!-- グラフパネル -->
+    <div class="tab-panel" id="panel-graph">
+      <div class="graph-section">
+        <div class="graph-card">
+          <h2>📊 時間帯別 各局ニュース本数 <span>（配信時刻をもとに集計）</span></h2>
+          <div class="chart-wrap"><canvas id="chartHourly"></canvas></div>
+        </div>
+        <div class="graph-card">
+          <h2>🏆 局別 総ニュース本数比較 <span>（取得件数）</span></h2>
+          <div class="chart-wrap" style="height:280px;"><canvas id="chartTotal"></canvas></div>
+        </div>
+      </div>
+    </div>
+  </main>
+
+  <script>
+    // ===== 設定 =====
+    // 複数のパブリックCORSプロキシをフォールバックとして用意
+    const PROXIES = [
+      'https://corsproxy.io/?',
+      'https://api.allorigins.win/raw?url=',
+      'https://api.codetabs.com/v1/proxy?quest='
+    ];
+
+    const TV_FEEDS = [
+      { name: 'KBC', color: '#ff6b6b', url: 'https://news.yahoo.co.jp/rss/media/kbcv/all.xml' },
+      { name: 'FBS', color: '#4ecdc4', url: 'https://news.yahoo.co.jp/rss/media/fbsnews/all.xml' },
+      { name: 'RKB', color: '#45b7d1', url: 'https://news.yahoo.co.jp/rss/media/rkbv/all.xml' },
+      { name: 'TNC', color: '#f9ca24', url: 'https://news.yahoo.co.jp/rss/media/tncv/all.xml' },
+      { name: 'テレQ', color: '#a29bfe', url: 'https://news.yahoo.co.jp/rss/media/tvq/all.xml' },
+    ];
+
+    const YAHOO_FEEDS = [
+      { key: 'major', name: '主要', color: '#f6ad55', url: 'https://news.yahoo.co.jp/rss/topics/top-picks.xml' },
+      { key: 'local', name: '地域', color: '#68d391', url: 'https://news.yahoo.co.jp/rss/topics/local.xml' },
+    ];
+
+    const FUKUOKA_KEYWORDS = [
+      '福岡', '博多', '北九州', '久留米', '飯塚', '大牟田', '柳川',
+      '宗像', '太宰府', '春日', '大野城', '糸島', '筑後', '筑豊',
+      '九州', 'KBC', 'RKB', 'FBS', 'TNC', 'テレQ',
+      'キャナルシティ', '天神', 'PayPayドーム', 'ソフトバンク', 'ホークス',
+    ];
+
+    function isFukuoka(title = '', desc = '') {
+      const text = title + ' ' + desc;
+      return FUKUOKA_KEYWORDS.some(kw => text.includes(kw));
+    }
+
+    // ===== データ =====
+    let tvData = {};
+    let majorData = [];
+    let localData = [];
+
+    // ===== 日付判定 =====
+    // 今日・昨日・それ以前を JST 基準で判定
+    function getDateClass(pubDateObj) {
+      if (!pubDateObj || isNaN(pubDateObj)) return 'date-older';
+      const JST_OFFSET = 9 * 60 * 60 * 1000;
+      const toJSTDay = d => Math.floor((d.getTime() + JST_OFFSET) / 86400000);
+      const now = new Date();
+      const itemDay = toJSTDay(pubDateObj);
+      const todayDay = toJSTDay(now);
+      if (itemDay === todayDay) return 'date-today';
+      if (itemDay === todayDay - 1) return 'date-yesterday';
+      return 'date-older';
+    }
+
+    // ===== ユーティリティ =====
+    function cleanTitle(t) {
+      return (t || '').replace(/[（(][^）)]*[）)]/g, '').trim();
+    }
+    function formatDate(d) {
+      return `${d.getMonth() + 1}/${d.getDate()}`;
+    }
+    function formatTime(d) {
+      return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`;
+    }
+    function extractCity(title) {
+      const m = title.match(/【(.+?)】/);
+      return m ? m[1].trim() : null;
+    }
+    function escHtml(str) {
+      return (str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    // ===== RSS取得 =====
+    async function fetchRSS(url, retries = 2) {
+      let lastError = null;
+
+      // キャッシュを回避するためにURLの末尾にタイムスタンプを付与
+      const separator = url.includes('?') ? '&' : '?';
+      const cacheBustUrl = `${url}${separator}t=${Date.now()}`;
+
+      for (let attempt = 0; attempt <= retries; attempt++) {
+        // 試行回数に応じてプロキシを順番に切り替え
+        const proxyPrefix = PROXIES[attempt % PROXIES.length];
+        const fetchUrl = proxyPrefix + encodeURIComponent(cacheBustUrl);
+
+        try {
+          // 強制的にキャッシュを無効化して取得
+          const res = await fetch(fetchUrl, { cache: 'no-store' });
+          if (!res.ok) throw new Error(`HTTP ${res.status}`);
+
+          // 生のXMLテキストが返る前提のプロキシを使用 (allorigins/raw, codetabs, corsproxy.io)
+          const text = await res.text();
+
+          return new DOMParser().parseFromString(text, 'application/xml');
+        } catch (e) {
+          lastError = e;
+          console.warn(`[RSS Fetch] attempt ${attempt + 1} failed via ${proxyPrefix}:`, e);
+          if (attempt < retries) {
+            await new Promise(r => setTimeout(r, 1000));
+          }
+        }
+      }
+      throw lastError;
+    }
+
+    function parseItems(xml) {
+      const result = [];
+      xml.querySelectorAll('item').forEach(item => {
+        const rawTitle = item.querySelector('title')?.textContent || '';
+        const link = item.querySelector('link')?.textContent || '';
+        const pubDateStr = item.querySelector('pubDate')?.textContent || '';
+        const desc = item.querySelector('description')?.textContent || '';
+        const pubDate = new Date(pubDateStr);
+        const valid = !isNaN(pubDate);
+        result.push({
+          rawTitle,
+          title: cleanTitle(rawTitle),
+          link,
+          date: valid ? formatDate(pubDate) : '',
+          time: valid ? formatTime(pubDate) : '',
+          hour: valid ? pubDate.getHours() : -1,
+          pubDateObj: valid ? pubDate : null,
+          dateClass: getDateClass(valid ? pubDate : null),
+          desc,
+        });
+      });
+      return result;
+    }
+
+    // ===== FETCH ALL =====
+    async function fetchAll() {
+      const btn = document.getElementById('refresh-btn');
+      const icon = document.getElementById('refresh-icon');
+      btn.disabled = true;
+      icon.style.animation = 'spin 0.8s linear infinite';
+
+      document.getElementById('tv-content').innerHTML = '<div class="loading-wrap"><div class="spinner"></div>RSS を取得中…</div>';
+      document.getElementById('yahoo-inner-content').innerHTML = '<div class="loading-wrap" style="padding:30px 20px;"><div class="spinner"></div></div>';
+      document.getElementById('yahoo-total-count').textContent = '取得中…';
+
+      tvData = {}; majorData = []; localData = [];
+      const errors = [];
+
+      await Promise.all([
+        // TV局
+        ...TV_FEEDS.map(async feed => {
+          try {
+            tvData[feed.name] = parseItems(await fetchRSS(feed.url));
+          } catch (e) {
+            errors.push(`${feed.name}: ${e.message}`);
+            tvData[feed.name] = [];
+          }
+        }),
+        // Yahoo
+        ...YAHOO_FEEDS.map(async feed => {
+          try {
+            const items = parseItems(await fetchRSS(feed.url));
+            const filtered = items.filter(i => isFukuoka(i.rawTitle, i.desc));
+            if (feed.key === 'major') majorData = filtered;
+            else localData = filtered.map(i => ({ ...i, city: extractCity(i.rawTitle) }));
+          } catch (e) {
+            errors.push(`Yahoo ${feed.name}: ${e.message}`);
+          }
+        }),
+      ]);
+
+      renderTV(errors);
+      renderYahooSection();
+      renderCharts();
+
+      document.getElementById('last-time').textContent = formatTime(new Date());
+      btn.disabled = false;
+      icon.style.animation = '';
+    }
+
+    // ===== ニュースアイテム HTML 生成（共通）=====
+    function newsItemHTML(item, accentColor) {
+      const timeColor = accentColor || 'inherit';
+      return `
+    <a class="news-item ${item.dateClass}" href="${escHtml(item.link)}" target="_blank" rel="noopener">
+      <div class="news-time-wrap">
+        <div class="news-date">${escHtml(item.date)}</div>
+        <div class="news-time" style="color:${timeColor};">${escHtml(item.time)}</div>
+      </div>
+      ${item.city ? `<div class="city-tag">${escHtml(item.city)}</div>` : ''}
+      <div class="news-title">${escHtml(item.title)}</div>
+    </a>`;
+    }
+
+    // ===== RENDER YAHOO SECTION =====
+    function renderYahooSection() {
+      const total = majorData.length + localData.length;
+      document.getElementById('yahoo-total-count').textContent = `${total}件`;
+
+      const container = document.getElementById('yahoo-inner-content');
+      if (total === 0) {
+        container.innerHTML = '<div class="empty-msg">現在、福岡関連のYahoo!ニュースはありません<br><span style="font-size:11px;">福岡・博多・北九州・久留米・九州 などを含む記事が対象</span></div>';
+        return;
+      }
+
+      let html = '<div style="display:flex;">';
+
+      // 主要カラム
+      html += `<div class="yahoo-col">
+    <div class="yahoo-col-label" style="background:rgba(246,173,85,0.15);color:#f6ad55;">主要 ${majorData.length}件</div>`;
+      if (majorData.length === 0) {
+        html += '<div class="empty-msg">該当なし</div>';
+      } else {
+        majorData.forEach(item => { html += newsItemHTML(item, '#f6ad55'); });
+      }
+      html += '</div>';
+
+      // 地域カラム
+      html += `<div class="yahoo-col">
+    <div class="yahoo-col-label" style="background:rgba(104,211,145,0.15);color:#68d391;">地域 ${localData.length}件</div>`;
+      if (localData.length === 0) {
+        html += '<div class="empty-msg">該当なし</div>';
+      } else {
+        localData.forEach(item => { html += newsItemHTML(item, '#68d391'); });
+      }
+      html += '</div>';
+
+      html += '</div>';
+      container.innerHTML = html;
+    }
+
+    // ===== RENDER TV =====
+    function renderTV(errors = []) {
+      const container = document.getElementById('tv-content');
+      let html = '';
+
+      if (errors.length) {
+        html += `<div class="error-banner">⚠️ 一部の取得に失敗しました: ${errors.join(' / ')}<br>しばらく待ってから「更新」を試してください。</div>`;
+      }
+
+      html += '<div class="stations-grid animate-in">';
+      TV_FEEDS.forEach(feed => {
+        const items = tvData[feed.name] || [];
+        html += `
+      <div class="station-card">
+        <div class="station-header">
+          <div class="station-badge" style="background:${feed.color}22;color:${feed.color};border:1px solid ${feed.color}44;">${feed.name}</div>
+          <div class="station-count">${items.length}件</div>
+        </div>
+        <div class="news-list">`;
+        if (items.length === 0) {
+          html += '<div class="empty-msg">記事なし</div>';
+        } else {
+          items.forEach(item => { html += newsItemHTML(item, feed.color); });
+        }
+        html += '</div></div>';
+      });
+      html += '</div>';
+      container.innerHTML = html;
+    }
+
+    // ===== CHARTS =====
+    let chartHourly = null, chartTotal = null;
+
+    // プラグインの登録
+    Chart.register(ChartDataLabels);
+
+    function renderCharts() {
+      const timeLabels = ['0-10時', '10-13時', '13-20時', '20-24時'];
+      const datasets = TV_FEEDS.map(feed => {
+        const counts = new Array(4).fill(0);
+        (tvData[feed.name] || []).forEach(item => {
+          if (item.hour >= 0 && item.hour < 10) {
+            counts[0]++;
+          } else if (item.hour >= 10 && item.hour < 13) {
+            counts[1]++;
+          } else if (item.hour >= 13 && item.hour < 20) {
+            counts[2]++;
+          } else if (item.hour >= 20 && item.hour < 24) {
+            counts[3]++;
+          }
+        });
+        return {
+          label: feed.name, data: counts,
+          borderColor: feed.color, backgroundColor: feed.color + '33',
+          borderWidth: 2, pointRadius: 4, pointHoverRadius: 6,
+          tension: 0.4, fill: true,
+        };
+      });
+
+      const base = {
+        responsive: true, maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: '#8899bb', font: { family: 'Noto Sans JP', size: 12 }, padding: 16 } },
+          tooltip: {
+            backgroundColor: 'rgba(10,14,26,0.95)', titleColor: '#f0f4ff',
+            bodyColor: '#8899bb', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+          },
+          datalabels: {
+            display: false // 基本は非表示（総ニュースグラフでのみ有効化）
+          }
+        },
+        scales: {
+          x: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#556080', font: { size: 11 } } },
+          y: { grid: { color: 'rgba(255,255,255,0.05)' }, ticks: { color: '#556080', font: { size: 11 }, stepSize: 1 }, beginAtZero: true },
+        }
+      };
+
+      if (chartHourly) chartHourly.destroy();
+      chartHourly = new Chart(document.getElementById('chartHourly'), {
+        type: 'line', data: { labels: timeLabels, datasets }, options: { ...base }
+      });
+
+      // ===== 積み上げ棒グラフ (今日/昨日/一昨日以前) =====
+      const todayData = [];
+      const yesterdayData = [];
+      const olderData = [];
+
+      TV_FEEDS.forEach(f => {
+        let todayCount = 0;
+        let yesterdayCount = 0;
+        let olderCount = 0;
+
+        (tvData[f.name] || []).forEach(item => {
+          if (item.dateClass === 'date-today') {
+            todayCount++;
+          } else if (item.dateClass === 'date-yesterday') {
+            yesterdayCount++;
+          } else {
+            olderCount++;
+          }
+        });
+
+        todayData.push(todayCount);
+        yesterdayData.push(yesterdayCount);
+        olderData.push(olderCount);
+      });
+
+      if (chartTotal) chartTotal.destroy();
+      chartTotal = new Chart(document.getElementById('chartTotal'), {
+        type: 'bar',
+        data: {
+          labels: TV_FEEDS.map(f => f.name),
+          datasets: [
+            {
+              label: '今日',
+              data: todayData,
+              backgroundColor: '#6ee7b7', // --color-today
+              borderWidth: 0,
+            },
+            {
+              label: '昨日',
+              data: yesterdayData,
+              backgroundColor: '#fbbf24', // --color-yesterday
+              borderWidth: 0,
+            },
+            {
+              label: '一昨日より前',
+              data: olderData,
+              backgroundColor: '#64748b', // --color-older
+              borderWidth: 0,
+            }
+          ]
+        },
+        options: {
+          responsive: true,
+          maintainAspectRatio: false,
+          plugins: {
+            legend: {
+              labels: { color: '#8899bb', font: { family: 'Noto Sans JP', size: 12 }, padding: 16 }
+            },
+            tooltip: {
+              backgroundColor: 'rgba(10,14,26,0.95)', titleColor: '#f0f4ff',
+              bodyColor: '#8899bb', borderColor: 'rgba(255,255,255,0.1)', borderWidth: 1,
+            },
+            datalabels: {
+              display: true,
+              color: function (context) {
+                // 一昨日より前（暗い色）の場合は白文字、それ以外は黒文字
+                return context.datasetIndex === 2 ? '#ffffff' : '#0a0e1a';
+              },
+              font: {
+                weight: 'bold',
+                size: 13
+              },
+              formatter: function (value) {
+                // 0より大きい場合のみ数字を表示（「件」は不要）
+                return value > 0 ? value : '';
+              }
+            }
+          },
+          scales: {
+            x: {
+              stacked: true,
+              grid: { color: 'rgba(255,255,255,0.05)' },
+              ticks: { color: '#556080', font: { size: 11 } }
+            },
+            y: {
+              stacked: true,
+              grid: { color: 'rgba(255,255,255,0.05)' },
+              ticks: { color: '#556080', font: { size: 11 }, stepSize: 1 },
+              beginAtZero: true
+            },
+          }
+        }
+      });
+    }
+
+    // ===== TAB SWITCH =====
+    function switchTab(name) {
+      document.querySelectorAll('.tab-btn').forEach(b => b.classList.remove('active'));
+      document.querySelectorAll('.tab-panel').forEach(p => p.classList.remove('active'));
+      document.getElementById(`tab-${name}`).classList.add('active');
+      document.getElementById(`panel-${name}`).classList.add('active');
+    }
+
+    // ===== INIT =====
+    window.addEventListener('DOMContentLoaded', () => {
+      // ページ読み込み時の初回取得
+      fetchAll();
+
+      // 10分（10 * 60 * 1000 = 600,000ミリ秒）ごとに自動更新
+      setInterval(() => {
+        fetchAll();
+      }, 10 * 60 * 1000); // 10分
+    });
+  </script>
+</body>
+
+</html>
